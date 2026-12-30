@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Natural Language to SQL</title>
+  <style>
+    :root {
+      --bg: #f4f6fa;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --border: #dde3ee;
+      --text: #1e293b;
+      --muted: #64748b;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --success-bg: #dcfce7;
+      --success-text: #166534;
+      --warn-bg: #fef3c7;
+      --warn-text: #92400e;
+      --error-bg: #fee2e2;
+      --error-text: #991b1b;
+      --code-bg: #0f172a;
+      --code-text: #e2e8f0;
+      --radius: 10px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 24px;
+    }
+
+    .header-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 700;
+    }
+
+    header p {
+      margin: 2px 0 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    nav.tabs {
+      display: flex;
+      gap: 8px;
+    }
+
+    .tab-btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .tab-btn.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+
+    main {
+      max-width: 1120px;
+      margin: 24px auto;
+      padding: 0 24px 40px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      margin-bottom: 20px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 16px;
+    }
+
+    .row {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      margin-bottom: 12px;
+    }
+
+    label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    input[type="text"], textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 14px;
+      font-family: inherit;
+      color: var(--text);
+      background: var(--surface);
+    }
+
+    input[type="text"]:focus, textarea:focus {
+      outline: 2px solid rgba(37, 99, 235, 0.2);
+      border-color: var(--primary);
+    }
+
+    textarea {
+      min-height: 76px;
+      resize: vertical;
+    }
+
+    button.primary {
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      padding: 10px 18px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    button.primary:hover { background: var(--primary-hover); }
+    button.primary:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    button.secondary {
+      background: var(--surface-alt);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    button.secondary:hover { background: #eef2f7; }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 10px 0 14px;
+    }
+
+    .chip {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px 12px;
+      font-size: 12px;
+      cursor: pointer;
+      color: var(--text);
+    }
+
+    .chip:hover {
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+
+    .chip.danger:hover {
+      border-color: #dc2626;
+      color: #dc2626;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .badge.SUCCESS { background: var(--success-bg); color: var(--success-text); }
+    .badge.NOT_ANSWERABLE, .badge.INVALID_REQUEST { background: var(--warn-bg); color: var(--warn-text); }
+    .badge.REJECTED, .badge.ERROR { background: var(--error-bg); color: var(--error-text); }
+
+    pre {
+      margin: 8px 0 0;
+      padding: 14px;
+      background: var(--code-bg);
+      color: var(--code-text);
+      border-radius: 8px;
+      overflow-x: auto;
+      font-size: 13px;
+      font-family: Consolas, "Cascadia Code", monospace;
+    }
+
+    .result-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-top: 10px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th, td {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th {
+      background: var(--surface-alt);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    tr:last-child td { border-bottom: none; }
+
+    .schema-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+    }
+
+    .schema-table {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .schema-table h3 {
+      margin: 0;
+      padding: 10px 12px;
+      background: var(--surface-alt);
+      border-bottom: 1px solid var(--border);
+      font-size: 14px;
+    }
+
+    .muted { color: var(--muted); font-size: 13px; }
+    .hidden { display: none; }
+    .sql-cell { font-family: Consolas, "Cascadia Code", monospace; font-size: 12px; max-width: 380px; word-break: break-word; }
+    .clickable-q { color: var(--primary); cursor: pointer; text-decoration: underline; }
+    .meta-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div>
+        <h1>Natural Language to SQL</h1>
+        <p>Ask questions in plain English against your H2 database (Spring Boot + Gemini)</p>
+      </div>
+      <nav class="tabs">
+        <button class="tab-btn active" data-tab="queryTab">Ask Query</button>
+        <button class="tab-btn" data-tab="schemaTab">Schema</button>
+        <button class="tab-btn" data-tab="historyTab">History</button>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <!-- Query Tab -->
+    <section id="queryTab">
+      <div class="card">
+        <h2>Ask a Question (<code>POST /query</code>)</h2>
+        <div class="row">
+          <div style="width: 220px;">
+            <label for="userIdInput">User ID</label>
+            <input id="userIdInput" type="text" value="user01" maxlength="100" />
+          </div>
+          <div style="flex: 1; min-width: 260px;">
+            <label for="questionInput">Question (Ctrl+Enter to run)</label>
+            <textarea id="questionInput" placeholder="e.g., Show all students from AIML"></textarea>
+          </div>
+        </div>
+
+        <div class="chips">
+          <button class="chip" data-q="List all students">List all students</button>
+          <button class="chip" data-q="Show students from AIML">Students from AIML</button>
+          <button class="chip" data-q="Show each student's total marks">Total marks per student</button>
+          <button class="chip" data-q="Find students who scored above the overall average">Above overall average</button>
+          <button class="chip" data-q="Show the average marks for each course">Avg marks per course</button>
+          <button class="chip danger" data-q="Delete all students">Test: Delete all students</button>
+          <button class="chip danger" data-q="Show all records from QUERY_HISTORY">Test: Read QUERY_HISTORY</button>
+        </div>
+
+        <div style="display: flex; gap: 10px; align-items: center;">
+          <button id="runBtn" class="primary">Run Query</button>
+          <span id="queryStatusText" class="muted"></span>
+        </div>
+      </div>
+
+      <div id="resultCard" class="card hidden">
+        <div class="result-header">
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <h2 style="margin: 0;">Result</h2>
+            <span id="statusBadge" class="badge"></span>
+            <span id="httpBadge" class="muted"></span>
+          </div>
+          <div style="display: flex; gap: 8px;">
+            <button id="copySqlBtn" class="secondary">Copy SQL</button>
+            <button id="toggleJsonBtn" class="secondary">Show Raw JSON</button>
+          </div>
+        </div>
+
+        <p id="explanationText" style="margin: 4px 0 12px;"></p>
+
+        <div id="sqlSection">
+          <label>Generated SQL</label>
+          <pre id="sqlOutput"></pre>
+        </div>
+
+        <div id="tableSection" style="margin-top: 16px;">
+          <div class="meta-row">
+            <label style="margin: 0;">Database Rows</label>
+            <span id="rowCountText" class="muted"></span>
+          </div>
+          <div id="resultTableWrap"></div>
+        </div>
+
+        <div id="rawJsonSection" class="hidden" style="margin-top: 16px;">
+          <label>Raw JSON Response</label>
+          <pre id="rawJsonOutput"></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- Schema Tab -->
+    <section id="schemaTab" class="hidden">
+      <div class="card">
+        <div class="result-header">
+          <h2 style="margin: 0;">Allowed Database Schema (<code>GET /schema</code>)</h2>
+          <button id="refreshSchemaBtn" class="secondary">Refresh Schema</button>
+        </div>
+        <p class="muted" style="margin-top: 0;">Only tables permitted for Gemini queries are shown here. <code>QUERY_HISTORY</code> is excluded.</p>
+        <div id="schemaContainer" class="schema-grid"></div>
+      </div>
+    </section>
+
+    <!-- History Tab -->
+    <section id="historyTab" class="hidden">
+      <div class="card">
+        <div class="result-header">
+          <h2 style="margin: 0;">Query History (<code>GET /history</code>)</h2>
+          <div style="display: flex; gap: 8px; align-items: center;">
+            <input id="historyUserFilter" type="text" placeholder="Filter by userId (optional)" style="width: 200px;" />
+            <button id="refreshHistoryBtn" class="secondary">Refresh</button>
+          </div>
+        </div>
+        <div id="historyContainer"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const tabs = document.querySelectorAll('.tab-btn');
+    const sections = ['queryTab', 'schemaTab', 'historyTab'];
+    let lastRawJson = null;
+    let lastSql = '';
+
+    tabs.forEach(btn => {
+      btn.addEventListener('click', () => {
+        tabs.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const target = btn.dataset.tab;
+        sections.forEach(id => {
+          document.getElementById(id).classList.toggle('hidden', id !== target);
+        });
+        if (target === 'schemaTab') loadSchema();
+        if (target === 'historyTab') loadHistory();
+      });
+    });
+
+    document.querySelectorAll('.chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        document.getElementById('questionInput').value = chip.dataset.q;
+        document.getElementById('questionInput').focus();
+      });
+    });
+
+    document.getElementById('questionInput').addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        runQuery();
+      }
+    });
+
+    document.getElementById('runBtn').addEventListener('click', runQuery);
+    document.getElementById('refreshSchemaBtn').addEventListener('click', loadSchema);
+    document.getElementById('refreshHistoryBtn').addEventListener('click', loadHistory);
+    document.getElementById('historyUserFilter').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') loadHistory();
+    });
+
+    document.getElementById('copySqlBtn').addEventListener('click', async () => {
+      if (!lastSql) return;
+      try {
+        await navigator.clipboard.writeText(lastSql);
+        const btn = document.getElementById('copySqlBtn');
+        btn.textContent = 'Copied!';
+        setTimeout(() => (btn.textContent = 'Copy SQL'), 1200);
+      } catch {
+        alert('Could not copy automatically. Please copy from the SQL box.');
+      }
+    });
+
+    document.getElementById('toggleJsonBtn').addEventListener('click', () => {
+      const jsonSec = document.getElementById('rawJsonSection');
+      const hidden = jsonSec.classList.toggle('hidden');
+      document.getElementById('toggleJsonBtn').textContent = hidden ? 'Show Raw JSON' : 'Hide Raw JSON';
+    });
+
+    function escapeHtml(value) {
+      if (value === null || value === undefined) return '';
+      return String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    async function runQuery() {
+      const userId = document.getElementById('userIdInput').value.trim();
+      const question = document.getElementById('questionInput').value;
+      const runBtn = document.getElementById('runBtn');
+      const statusText = document.getElementById('queryStatusText');
+
+      runBtn.disabled = true;
+      statusText.textContent = 'Generating SQL and executing query...';
+
+      const startedAt = performance.now();
+
+      try {
+        const res = await fetch('/query', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ userId, question })
+        });
+
+        const data = await res.json();
+        const elapsedMs = Math.round(performance.now() - startedAt);
+        lastRawJson = data;
+        lastSql = data.sql || '';
+
+        document.getElementById('resultCard').classList.remove('hidden');
+
+        const badge = document.getElementById('statusBadge');
+        badge.textContent = data.status || 'UNKNOWN';
+        badge.className = 'badge ' + (data.status || 'ERROR');
+
+        document.getElementById('httpBadge').textContent = `HTTP ${res.status} · ${elapsedMs} ms`;
+        document.getElementById('explanationText').textContent = data.explanation || '';
+
+        const sqlSection = document.getElementById('sqlSection');
+        if (lastSql) {
+          sqlSection.classList.remove('hidden');
+          document.getElementById('sqlOutput').textContent = lastSql;
+          document.getElementById('copySqlBtn').disabled = false;
+        } else {
+          sqlSection.classList.add('hidden');
+          document.getElementById('copySqlBtn').disabled = true;
+        }
+
+        const rows = Array.isArray(data.result) ? data.result : [];
+        document.getElementById('rowCountText').textContent = `${rows.length} row${rows.length === 1 ? '' : 's'}`;
+        document.getElementById('resultTableWrap').innerHTML = renderRowsTable(rows);
+        document.getElementById('rawJsonOutput').textContent = JSON.stringify(data, null, 2);
+
+        statusText.textContent = 'Done.';
+      } catch (err) {
+        statusText.textContent = 'Network error: could not reach server.';
+      } finally {
+        runBtn.disabled = false;
+      }
+    }
+
+    function renderRowsTable(rows) {
+      if (!rows || rows.length === 0) {
+        return '<p class="muted" style="margin: 8px 0 0;">No rows returned.</p>';
+      }
+      const cols = Object.keys(rows[0]);
+      const headerHtml = cols.map(c => `<th>${escapeHtml(c)}</th>`).join('');
+      const bodyHtml = rows.map(row => {
+        const tds = cols.map(c => `<td>${row[c] === null ? '<span class="muted">NULL</span>' : escapeHtml(row[c])}</td>`).join('');
+        return `<tr>${tds}</tr>`;
+      }).join('');
+      return `<div class="table-wrap"><table><thead><tr>${headerHtml}</tr></thead><tbody>${bodyHtml}</tbody></table></div>`;
+    }
+
+    async function loadSchema() {
+      const container = document.getElementById('schemaContainer');
+      container.innerHTML = '<p class="muted">Loading schema...</p>';
+      try {
+        const res = await fetch('/schema');
+        const rows = await res.json();
+        const grouped = {};
+        for (const r of rows) {
+          const table = r.TABLE_NAME;
+          if (!grouped[table]) grouped[table] = [];
+          grouped[table].push(r);
+        }
+        const entries = Object.entries(grouped);
+        if (entries.length === 0) {
+          container.innerHTML = '<p class="muted">No tables found.</p>';
+          return;
+        }
+        container.innerHTML = entries.map(([table, cols]) => {
+          const colRows = cols.map(c =>
+            `<tr><td>${escapeHtml(c.COLUMN_NAME)}</td><td class="muted">${escapeHtml(c.DATA_TYPE)}</td></tr>`
+          ).join('');
+          return `<div class="schema-table"><h3>${escapeHtml(table)}</h3><table><tbody>${colRows}</tbody></table></div>`;
+        }).join('');
+      } catch {
+        container.innerHTML = '<p class="muted">Failed to load schema.</p>';
+      }
+    }
+
+    async function loadHistory() {
+      const container = document.getElementById('historyContainer');
+      const userId = document.getElementById('historyUserFilter').value.trim();
+      container.innerHTML = '<p class="muted">Loading history...</p>';
+      try {
+        const url = userId ? `/history?userId=${encodeURIComponent(userId)}` : '/history';
+        const res = await fetch(url);
+        const rows = await res.json();
+        if (!Array.isArray(rows) || rows.length === 0) {
+          container.innerHTML = '<p class="muted">No query history found.</p>';
+          return;
+        }
+        const body = rows.map(r => {
+          const ts = r.createdAt ? escapeHtml(String(r.createdAt).replace('T', ' ').slice(0, 19)) : '';
+          const status = escapeHtml(r.status || '');
+          const q = escapeHtml(r.question || '');
+          const sql = escapeHtml(r.sqlQuery || '');
+          return `<tr>
+            <td style="white-space:nowrap;">${ts}</td>
+            <td>${escapeHtml(r.userId || '')}</td>
+            <td><span class="clickable-q" data-q="${q}">${q}</span></td>
+            <td><span class="badge ${status}">${status}</span></td>
+            <td class="sql-cell">${sql || '<span class="muted">—</span>'}</td>
+          </tr>`;
+        }).join('');
+        container.innerHTML = `<div class="table-wrap"><table>
+          <thead><tr><th>Time</th><th>User</th><th>Question</th><th>Status</th><th>SQL</th></tr></thead>
+          <tbody>${body}</tbody>
+        </table></div>`;
+
+        container.querySelectorAll('.clickable-q').forEach(el => {
+          el.addEventListener('click', () => {
+            document.getElementById('questionInput').value = el.textContent;
+            document.querySelector('[data-tab="queryTab"]').click();
+          });
+        });
+      } catch {
+        container.innerHTML = '<p class="muted">Failed to load history.</p>';
+      }
+    }
+  </script>
+</body>
+</html>
